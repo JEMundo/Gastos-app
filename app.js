@@ -18,6 +18,23 @@ const SOURCE_LABELS = {
   cuscatlan: "Tarjeta Cuscatlán",
 };
 
+const EXPENSE_CATEGORIES = [
+  { value: "comida", label: "Comida y Súper" },
+  { value: "vehiculo", label: "Vehículo y Gasolina" },
+  { value: "casa", label: "Casa y Servicios" },
+  { value: "salud", label: "Salud y Farmacia" },
+  { value: "transporte", label: "Transporte" },
+  { value: "ocio", label: "Ocio y Salidas" },
+  { value: "compras", label: "Compras y Personal" },
+  { value: "suscripciones", label: "Suscripciones" },
+  { value: "otros", label: "Otros gastos" },
+];
+
+function getCategoryLabel(categoryValue) {
+  const found = EXPENSE_CATEGORIES.find((c) => c.value === categoryValue);
+  return found ? found.label : categoryValue;
+}
+
 const BALANCE_MODES = {
   total: {
     label: "BALANCE TOTAL",
@@ -171,6 +188,16 @@ function bindUIEvents() {
 
   forms.forEach((form) => {
     form.addEventListener("submit", handleAddMovement);
+
+    const categorySelect = form.querySelector(".category-select");
+    if (categorySelect) {
+      categorySelect.innerHTML =
+        '<option value="" disabled selected>Categoría del gasto...</option>' +
+        EXPENSE_CATEGORIES.map(
+          (cat) => `<option value="${cat.value}">${cat.label}</option>`
+        ).join("");
+    }
+
     const signSelect = form.elements.sign;
     signSelect.addEventListener("change", () => updateFormToggles(form));
     updateFormToggles(form);
@@ -229,6 +256,7 @@ function updateFormToggles(form) {
   const sign = Number(form.elements.sign.value);
   const savingsToggle = form.querySelector(".savings-toggle");
   const viaticoToggle = form.querySelector(".viatico-toggle");
+  const categorySelect = form.querySelector(".category-select");
 
   // Casilla "Descontar de Cuenta de Ahorro" solo en Abono (+) de tarjetas
   if (savingsToggle) {
@@ -245,6 +273,16 @@ function updateFormToggles(form) {
     viaticoToggle.classList.toggle("hidden", !showViatico);
     if (!showViatico && form.elements.isViatico) {
       form.elements.isViatico.checked = false;
+    }
+  }
+
+  // Selector de categoría solo para Retiro (-) en Ahorro o Gasto (-) en Tarjetas
+  if (categorySelect) {
+    const showCategory = account !== "deudas" && sign === -1;
+    categorySelect.classList.toggle("hidden", !showCategory);
+    categorySelect.required = showCategory;
+    if (!showCategory) {
+      categorySelect.value = "";
     }
   }
 }
@@ -331,7 +369,7 @@ async function fetchMovements() {
 
   const { data, error } = await supabaseClient
     .from("movements")
-    .select("id, account, description, amount, created_at")
+    .select("id, account, description, amount, category, created_at")
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -345,6 +383,7 @@ async function fetchMovements() {
     account: row.account,
     description: row.description,
     amount: Number(row.amount),
+    category: row.category || null,
     createdAt: row.created_at,
   }));
 
@@ -381,6 +420,11 @@ async function handleAddMovement(event) {
     sign === 1 &&
     Boolean(form.elements.isViatico?.checked);
 
+  const selectedCategory =
+    sign === -1 && account !== "deudas" && form.elements.category?.value
+      ? form.elements.category.value
+      : null;
+
   const rowsToInsert = [];
 
   if (deductFromSavings) {
@@ -390,12 +434,14 @@ async function handleAddMovement(event) {
         account,
         description,
         amount: fixedAmount,
+        category: null,
       },
       {
         user_id: currentUser.id,
         account: "ahorro",
         description: `Pago ${CARD_LABELS[account]}: ${description}`,
         amount: -fixedAmount,
+        category: null,
       }
     );
   } else if (isViaticoFromSource) {
@@ -405,12 +451,14 @@ async function handleAddMovement(event) {
         account,
         description: `${description} (Viático)`,
         amount: -fixedAmount,
+        category: selectedCategory,
       },
       {
         user_id: currentUser.id,
         account: "deudas",
         description: `${VIATICO_PREFIX}${SOURCE_LABELS[account]}: ${description}`,
         amount: fixedAmount,
+        category: null,
       }
     );
   } else if (isDirectViatico) {
@@ -419,6 +467,7 @@ async function handleAddMovement(event) {
       account: "deudas",
       description: `${VIATICO_PREFIX}${stripViaticoPrefix(description)}`,
       amount: fixedAmount,
+      category: null,
     });
   } else {
     rowsToInsert.push({
@@ -426,6 +475,7 @@ async function handleAddMovement(event) {
       account,
       description,
       amount: Number((fixedAmount * sign).toFixed(2)),
+      category: selectedCategory,
     });
   }
 
@@ -436,7 +486,7 @@ async function handleAddMovement(event) {
   const { data, error } = await supabaseClient
     .from("movements")
     .insert(rowsToInsert)
-    .select("id, account, description, amount, created_at");
+    .select("id, account, description, amount, category, created_at");
 
   submitBtn.disabled = false;
   submitBtn.textContent = "Agregar";
@@ -453,6 +503,7 @@ async function handleAddMovement(event) {
     account: row.account,
     description: row.description,
     amount: Number(row.amount),
+    category: row.category || null,
     createdAt: row.created_at,
   }));
 
@@ -463,6 +514,7 @@ async function handleAddMovement(event) {
 
   form.elements.description.value = "";
   form.elements.amount.value = "";
+  if (form.elements.category) form.elements.category.value = "";
   if (form.elements.isViatico) form.elements.isViatico.checked = false;
   if (form.elements.fromSavings) form.elements.fromSavings.checked = true;
   form.elements.description.focus();
@@ -982,6 +1034,13 @@ function render() {
         const dateText = document.createElement("span");
         dateText.textContent = `· ${formatShortDate(item.createdAt)}`;
         meta.append(badge, dateText);
+      } else if (item.category) {
+        const catBadge = document.createElement("span");
+        catBadge.className = "badge-category";
+        catBadge.textContent = getCategoryLabel(item.category);
+        const dateText = document.createElement("span");
+        dateText.textContent = `· ${formatShortDate(item.createdAt)}`;
+        meta.append(catBadge, dateText);
       } else {
         meta.textContent = `${getMovementTag(account, item.amount, item.description)} · ${formatShortDate(item.createdAt)}`;
       }
