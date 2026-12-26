@@ -469,3 +469,11 @@ function render() {
 
   applyMobileFilter();
 }
+// Registrar Service Worker para habilitar instalación PWA
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch((err) => {
+      console.warn("No se pudo registrar el Service Worker:", err);
+    });
+  });
+}

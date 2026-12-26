@@ -1,0 +1,19 @@
+{
+  "name": "Mis Finanzas ES",
+  "short_name": "Finanzas ES",
+  "description": "Control personal de cuenta de ahorro, tarjetas de crédito, reintegros y deudas.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#181d2c",
+  "theme_color": "#181d2c",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
