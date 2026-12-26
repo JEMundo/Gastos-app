@@ -1,0 +1,526 @@
+:root {
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --surface-soft: #f8fafc;
+  --border: #e5e7eb;
+  --text: #111827;
+  --text-muted: #6b7280;
+  --banner-bg: #181d2c;
+  --banner-border: #2a3247;
+
+  /* Colores de tus 4 bloques */
+  --ahorro: #00c853;
+  --ahorro-soft: #dcfce7;
+  --ahorro-dark: #00a844;
+
+  --agricola: #6200ee;
+  --agricola-soft: #ede9fe;
+  --agricola-dark: #4f00c4;
+
+  --cuscatlan: #eab308;
+  --cuscatlan-soft: #fef9c3;
+  --cuscatlan-dark: #ca8a04;
+
+  --deudas: #a855f7;
+  --deudas-soft: #f3e8ff;
+  --deudas-dark: #9333ea;
+
+  --danger: #ef4444;
+  --success: #16a34a;
+  --radius: 16px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--bg);
+  color: var(--text);
+  line-height: 1.45;
+  min-height: 100vh;
+}
+
+/* Topbar */
+.topbar {
+  background-color: var(--surface);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.topbar-inner {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--agricola);
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.brand-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background-color: #f3e8ff;
+  color: var(--agricola);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--ahorro);
+}
+
+/* Contenedor principal */
+.container {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 18px 16px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Banner oscuro de Balance Total */
+.balance-banner {
+  background-color: var(--banner-bg);
+  color: #ffffff;
+  border-radius: var(--radius);
+  padding: 22px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
+}
+
+.balance-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #9ca3af;
+  margin-bottom: 4px;
+}
+
+.balance-amount {
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.balance-amount.is-negative {
+  color: #fca5a5;
+}
+
+.balance-amount.is-positive {
+  color: #6ee7b7;
+}
+
+.balance-hint {
+  font-size: 0.82rem;
+  color: #9ca3af;
+  margin-top: 6px;
+}
+
+/* Selector de tipo de balance */
+.balance-selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--banner-border);
+  padding: 5px;
+  border-radius: 12px;
+}
+
+.mode-btn {
+  background: transparent;
+  color: #cbd5e1;
+  border: none;
+  padding: 8px 13px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-btn:hover {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.mode-btn.active {
+  background-color: #ffffff;
+  color: var(--banner-bg);
+}
+
+/* Pestañas rápidas para celular */
+.mobile-tabs {
+  display: none;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+
+.mobile-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab-btn {
+  flex-shrink: 0;
+  background-color: var(--surface);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab-btn.active {
+  background-color: var(--banner-bg);
+  color: #ffffff;
+  border-color: var(--banner-bg);
+}
+
+/* Grid de 4 tarjetas */
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.finance-card {
+  background-color: var(--surface);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--border);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+.card-ahorro { border-top-color: var(--ahorro); }
+.card-agricola { border-top-color: var(--agricola); }
+.card-cuscatlan { border-top-color: var(--cuscatlan); }
+.card-deudas { border-top-color: var(--deudas); }
+
+.card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.card-header h2 {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.card-subtitle {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.icon-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.icon-badge svg {
+  width: 19px;
+  height: 19px;
+}
+
+.icon-ahorro { background-color: var(--ahorro-soft); color: var(--ahorro-dark); }
+.icon-agricola { background-color: var(--agricola-soft); color: var(--agricola); }
+.icon-cuscatlan { background-color: var(--cuscatlan-soft); color: var(--cuscatlan-dark); }
+.icon-deudas { background-color: var(--deudas-soft); color: var(--deudas-dark); }
+
+/* Métrica principal de cada tarjeta */
+.metric-box {
+  text-align: center;
+  padding: 6px 0 4px;
+}
+
+.metric-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.metric-value {
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.debt-value.has-debt {
+  color: var(--danger);
+}
+
+.deudas-value {
+  color: var(--deudas-dark);
+}
+
+.deudas-value.is-negative {
+  color: var(--danger);
+}
+
+.deudas-breakdown {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.pill-pos,
+.pill-neg {
+  font-size: 0.73rem;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.pill-pos {
+  background-color: #dcfce7;
+  color: #166534;
+}
+
+.pill-neg {
+  background-color: #fee2e2;
+  color: #991b1b;
+}
+
+/* Formularios internos */
+.card-form {
+  background-color: var(--surface-soft);
+  border: 1px solid #eef0f4;
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 8px;
+}
+
+.card-form input,
+.card-form select {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  font-size: 0.92rem;
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  outline: none;
+}
+
+.card-form input:focus,
+.card-form select:focus {
+  border-color: var(--agricola);
+}
+
+.btn {
+  width: 100%;
+  min-height: 44px;
+  border: none;
+  border-radius: 9px;
+  font-size: 0.94rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.1s ease;
+}
+
+.btn:hover {
+  filter: brightness(0.95);
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.btn-ahorro { background-color: var(--ahorro); color: #ffffff; }
+.btn-agricola { background-color: var(--agricola); color: #ffffff; }
+.btn-cuscatlan { background-color: var(--cuscatlan); color: #1f2937; }
+.btn-deudas { background-color: var(--deudas); color: #ffffff; }
+
+/* Lista de movimientos */
+.movements-wrapper {
+  border-top: 1px solid #f1f5f9;
+  padding-top: 10px;
+}
+
+.movements-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 290px;
+  overflow-y: auto;
+}
+
+.movement-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background-color: var(--surface-soft);
+  padding: 9px 10px;
+  border-radius: 10px;
+}
+
+.movement-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.movement-desc {
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.movement-meta {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.movement-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.movement-amount {
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.movement-amount.pos { color: var(--success); }
+.movement-amount.neg { color: var(--danger); }
+
+.btn-delete {
+  background: transparent;
+  border: none;
+  color: #9ca3af;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  font-size: 0.95rem;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.btn-delete:hover {
+  background-color: #fee2e2;
+  color: var(--danger);
+}
+
+.empty-msg {
+  text-align: center;
+  color: #9ca3af;
+  font-size: 0.85rem;
+  padding: 12px 0 4px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Tablet */
+@media (max-width: 1180px) {
+  .dashboard-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Celular (mobile-first) */
+@media (max-width: 680px) {
+  .container {
+    padding: 12px 12px 36px;
+    gap: 14px;
+  }
+
+  .balance-banner {
+    padding: 18px 16px;
+  }
+
+  .balance-selector {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .mode-btn {
+    text-align: center;
+    padding: 10px;
+  }
+
+  .mobile-tabs {
+    display: flex;
+  }
+
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .movements-list {
+    max-height: none;
+  }
+}
