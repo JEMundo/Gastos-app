@@ -1,5 +1,10 @@
-const STORAGE_KEY = "mis_finanzas_es_v2";
+// ============== CONFIGURACIÓN DE SUPABASE ==============
+// Solo reemplaza la línea 4 con tu Publishable key (o anon public key) desde Project Settings > API Keys
+const SUPABASE_URL = "https://msngvspesxnavzekkehn.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_KhKXrRnChWSduetgBAqFGg_6B5ScVke";
+// =======================================================
 
+const MODE_STORAGE_KEY = "mis_finanzas_balance_mode";
 const ACCOUNTS = ["ahorro", "agricola", "cuscatlan", "deudas"];
 
 const BALANCE_MODES = {
@@ -18,10 +23,31 @@ const BALANCE_MODES = {
   },
 };
 
-let state = loadState();
+let supabaseClient = null;
+let currentUser = null;
 let activeMobileFilter = "all";
 
+let state = {
+  balanceMode: localStorage.getItem(MODE_STORAGE_KEY) || "total",
+  movements: [],
+};
+
 // Referencias del DOM
+const loadingScreen = document.getElementById("loading-screen");
+const authScreen = document.getElementById("auth-screen");
+const appShell = document.getElementById("app-shell");
+
+const loginForm = document.getElementById("login-form");
+const loginEmail = document.getElementById("login-email");
+const loginPassword = document.getElementById("login-password");
+const loginError = document.getElementById("login-error");
+const loginBtn = document.getElementById("login-btn");
+
+const statusPill = document.getElementById("status-pill");
+const statusText = document.getElementById("status-text");
+const refreshBtn = document.getElementById("refresh-btn");
+const logoutBtn = document.getElementById("logout-btn");
+
 const balanceLabelEl = document.getElementById("balance-label");
 const balanceTotalEl = document.getElementById("balance-total");
 const balanceHintEl = document.getElementById("balance-hint");
@@ -32,22 +58,77 @@ const forms = document.querySelectorAll(".card-form");
 
 init();
 
-function init() {
-  // Eventos de los 4 formularios
+async function init() {
+  bindUIEvents();
+
+  if (
+    !SUPABASE_URL.startsWith("https://") ||
+    SUPABASE_ANON_KEY.includes("PEGA_AQUI")
+  ) {
+    showAuthScreen(
+      "Falta pegar tu Publishable / anon key de Supabase en la línea 4 de app.js."
+    );
+    return;
+  }
+
+  // Crea la conexión con tu proyecto en Supabase
+  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  // Revisa si ya existe una sesión guardada en este dispositivo
+  const {
+    data: { session },
+    error,
+  } = await supabaseClient.auth.getSession();
+
+  if (error) {
+    showAuthScreen("No se pudo verificar la sesión. Intenta recargar.");
+    return;
+  }
+
+  if (session?.user) {
+    await enterApp(session.user);
+  } else {
+    showAuthScreen();
+  }
+
+  // Escucha automáticamente cuando inicias o cierras sesión
+  supabaseClient.auth.onAuthStateChange(async (_event, newSession) => {
+    if (newSession?.user) {
+      if (!currentUser || currentUser.id !== newSession.user.id) {
+        await enterApp(newSession.user);
+      }
+    } else {
+      currentUser = null;
+      state.movements = [];
+      showAuthScreen();
+    }
+  });
+}
+
+function bindUIEvents() {
+  loginForm.addEventListener("submit", handleLogin);
+
+  logoutBtn.addEventListener("click", async () => {
+    if (!supabaseClient) return;
+    await supabaseClient.auth.signOut();
+  });
+
+  refreshBtn.addEventListener("click", () => {
+    fetchMovements();
+  });
+
   forms.forEach((form) => {
     form.addEventListener("submit", handleAddMovement);
   });
 
-  // Selector de tipo de balance
   modeButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       state.balanceMode = btn.dataset.mode;
-      saveState();
+      localStorage.setItem(MODE_STORAGE_KEY, state.balanceMode);
       render();
     });
   });
 
-  // Pestañas rápidas para celular
   mobileTabButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       activeMobileFilter = btn.dataset.filter;
@@ -57,27 +138,169 @@ function init() {
       applyMobileFilter();
     });
   });
-
-  render();
 }
 
-function loadState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { balanceMode: "total", movements: [] };
-    const parsed = JSON.parse(raw);
-    return {
-      balanceMode: parsed.balanceMode || "total",
-      movements: Array.isArray(parsed.movements) ? parsed.movements : [],
-    };
-  } catch {
-    return { balanceMode: "total", movements: [] };
+function showAuthScreen(errorMessage = "") {
+  loadingScreen.classList.add("hidden");
+  appShell.classList.add("hidden");
+  authScreen.classList.remove("hidden");
+
+  if (errorMessage) {
+    loginError.textContent = errorMessage;
+    loginError.classList.remove("hidden");
+  } else {
+    loginError.classList.add("hidden");
   }
 }
 
-function saveState() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+async function enterApp(user) {
+  currentUser = user;
+  loadingScreen.classList.add("hidden");
+  authScreen.classList.add("hidden");
+  appShell.classList.remove("hidden");
+  await fetchMovements();
 }
+
+async function handleLogin(event) {
+  event.preventDefault();
+  if (!supabaseClient) return;
+
+  loginError.classList.add("hidden");
+  loginBtn.disabled = true;
+  loginBtn.textContent = "Ingresando...";
+
+  const { error } = await supabaseClient.auth.signInWithPassword({
+    email: loginEmail.value.trim(),
+    password: loginPassword.value,
+  });
+
+  loginBtn.disabled = false;
+  loginBtn.textContent = "Iniciar sesión";
+
+  if (error) {
+    loginError.textContent = "Correo o contraseña incorrectos.";
+    loginError.classList.remove("hidden");
+    return;
+  }
+
+  loginPassword.value = "";
+}
+
+function setSyncStatus(type, text) {
+  statusPill.classList.remove("is-syncing", "is-error");
+  if (type === "syncing") statusPill.classList.add("is-syncing");
+  if (type === "error") statusPill.classList.add("is-error");
+  statusText.textContent = text;
+}
+
+// ============== OPERACIONES CON SUPABASE ==============
+
+async function fetchMovements() {
+  if (!supabaseClient || !currentUser) return;
+
+  setSyncStatus("syncing", "Sincronizando...");
+
+  const { data, error } = await supabaseClient
+    .from("movements")
+    .select("id, account, description, amount, created_at")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    console.error("Error cargando movimientos:", error);
+    setSyncStatus("error", "Error de red");
+    return;
+  }
+
+  state.movements = (data || []).map((row) => ({
+    id: row.id,
+    account: row.account,
+    description: row.description,
+    amount: Number(row.amount),
+    createdAt: row.created_at,
+  }));
+
+  setSyncStatus("ok", "Conectado");
+  render();
+}
+
+async function handleAddMovement(event) {
+  event.preventDefault();
+  if (!supabaseClient || !currentUser) return;
+
+  const form = event.currentTarget;
+  const submitBtn = form.querySelector('button[type="submit"]');
+  const account = form.dataset.account;
+  const description = form.elements.description.value.trim();
+  const rawAmount = parseFloat(form.elements.amount.value);
+  const sign = Number(form.elements.sign.value);
+
+  if (!description || isNaN(rawAmount) || rawAmount <= 0) return;
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Guardando...";
+  setSyncStatus("syncing", "Guardando...");
+
+  const { data, error } = await supabaseClient
+    .from("movements")
+    .insert({
+      user_id: currentUser.id,
+      account,
+      description,
+      amount: Number((rawAmount * sign).toFixed(2)),
+    })
+    .select("id, account, description, amount, created_at")
+    .single();
+
+  submitBtn.disabled = false;
+  submitBtn.textContent = "Agregar";
+
+  if (error) {
+    console.error("Error guardando movimiento:", error);
+    setSyncStatus("error", "No se guardó");
+    alert("Error al guardar en Supabase. Revisa tu conexión e intenta de nuevo.");
+    return;
+  }
+
+  state.movements.unshift({
+    id: data.id,
+    account: data.account,
+    description: data.description,
+    amount: Number(data.amount),
+    createdAt: data.created_at,
+  });
+
+  setSyncStatus("ok", "Conectado");
+  render();
+
+  form.elements.description.value = "";
+  form.elements.amount.value = "";
+  form.elements.description.focus();
+}
+
+async function deleteMovement(id) {
+  if (!supabaseClient || !currentUser) return;
+  if (!confirm("¿Eliminar este movimiento?")) return;
+
+  setSyncStatus("syncing", "Eliminando...");
+
+  const { error } = await supabaseClient
+    .from("movements")
+    .delete()
+    .eq("id", id);
+
+  if (error) {
+    console.error("Error eliminando movimiento:", error);
+    setSyncStatus("error", "Error al borrar");
+    alert("No se pudo eliminar el movimiento.");
+    return;
+  }
+
+  state.movements = state.movements.filter((m) => m.id !== id);
+  setSyncStatus("ok", "Conectado");
+  render();
+}
+
+// ============== CÁLCULOS Y RENDERIZADO ==============
 
 function cleanZero(value) {
   return Math.abs(value) < 0.005 ? 0 : value;
@@ -102,41 +325,6 @@ function formatShortDate(isoDate) {
   });
 }
 
-function handleAddMovement(event) {
-  event.preventDefault();
-
-  const form = event.currentTarget;
-  const account = form.dataset.account;
-  const description = form.elements.description.value.trim();
-  const rawAmount = parseFloat(form.elements.amount.value);
-  const sign = Number(form.elements.sign.value);
-
-  if (!description || isNaN(rawAmount) || rawAmount <= 0) return;
-
-  const movement = {
-    id: Date.now() + Math.floor(Math.random() * 1000),
-    account,
-    description,
-    amount: rawAmount * sign,
-    createdAt: new Date().toISOString(),
-  };
-
-  state.movements.unshift(movement);
-  saveState();
-  render();
-
-  form.elements.description.value = "";
-  form.elements.amount.value = "";
-  form.elements.description.focus();
-}
-
-function deleteMovement(id) {
-  if (!confirm("¿Eliminar este movimiento?")) return;
-  state.movements = state.movements.filter((m) => m.id !== id);
-  saveState();
-  render();
-}
-
 function computeStats() {
   const totals = {
     ahorro: 0,
@@ -157,7 +345,6 @@ function computeStats() {
     }
   });
 
-  // Limpiar errores de punto flotante
   Object.keys(totals).forEach((k) => {
     totals[k] = cleanZero(totals[k]);
   });
@@ -182,7 +369,7 @@ function applyMobileFilter() {
 function render() {
   const stats = computeStats();
 
-  // 1. Calcular balance según el modo seleccionado
+  // 1. Balance según el modo seleccionado
   let selectedBalance = 0;
   if (state.balanceMode === "total") {
     selectedBalance =
@@ -207,7 +394,7 @@ function render() {
     btn.classList.toggle("active", btn.dataset.mode === state.balanceMode);
   });
 
-  // 2. Actualizar métricas de cada bloque
+  // 2. Totales por bloque
   document.getElementById("bal-ahorro").textContent = formatCurrency(stats.ahorro);
 
   const agricolaEl = document.getElementById("bal-agricola");
@@ -228,7 +415,7 @@ function render() {
   );
   document.getElementById("total-yo-debo").textContent = formatCurrency(stats.yoDebo);
 
-  // 3. Dibujar listas de movimientos por bloque
+  // 3. Listas de movimientos
   ACCOUNTS.forEach((account) => {
     const listEl = document.getElementById(`list-${account}`);
     const emptyEl = document.getElementById(`empty-${account}`);

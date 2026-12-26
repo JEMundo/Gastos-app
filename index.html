@@ -7,219 +7,264 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <!-- Barra superior -->
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
+  <!-- Pantalla de carga mientras Supabase verifica si ya tienes sesión activa -->
+  <div id="loading-screen" class="loading-screen">
+    <div class="spinner"></div>
+    <p>Conectando con Supabase...</p>
+  </div>
+
+  <!-- Pantalla de inicio de sesión (oculta el dashboard a visitantes) -->
+  <section id="auth-screen" class="auth-screen hidden">
+    <div class="auth-card">
+      <div class="brand auth-brand">
         <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M3 3v18h18"/>
           <path d="m19 9-5 5-4-4-3 3"/>
         </svg>
         <span>Mis Finanzas ES</span>
       </div>
-      <div class="status-pill" title="Guardado automáticamente en este dispositivo">
-        <span class="status-dot"></span>
-        <span>Guardado local</span>
-      </div>
+      <p class="auth-subtitle">Inicia sesión para acceder a tus cuentas y sincronizar en la nube.</p>
+
+      <form id="login-form" class="auth-form">
+        <div class="field-group">
+          <label for="login-email">Correo electrónico</label>
+          <input type="email" id="login-email" autocomplete="email" placeholder="tu@correo.com" required>
+        </div>
+
+        <div class="field-group">
+          <label for="login-password">Contraseña</label>
+          <input type="password" id="login-password" autocomplete="current-password" placeholder="••••••••" required>
+        </div>
+
+        <p id="login-error" class="auth-error hidden"></p>
+
+        <button type="submit" id="login-btn" class="btn btn-agricola">Iniciar sesión</button>
+      </form>
     </div>
-  </header>
+  </section>
 
-  <main class="container">
-    <!-- Panel oscuro de Balance Total con selector -->
-    <section class="balance-banner">
-      <div class="balance-main">
-        <p class="balance-label" id="balance-label">BALANCE TOTAL</p>
-        <h1 class="balance-amount" id="balance-total">$0.00</h1>
-        <p class="balance-hint" id="balance-hint">
-          Incluye ahorro, tarjetas, lo que te deben y lo que debes
-        </p>
+  <!-- App principal (permanece oculta hasta iniciar sesión) -->
+  <div id="app-shell" class="hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 3v18h18"/>
+            <path d="m19 9-5 5-4-4-3 3"/>
+          </svg>
+          <span>Mis Finanzas ES</span>
+        </div>
+
+        <div class="topbar-actions">
+          <div id="status-pill" class="status-pill" title="Estado de conexión con Supabase">
+            <span class="status-dot"></span>
+            <span id="status-text">Conectado</span>
+          </div>
+          <button type="button" id="refresh-btn" class="btn-ghost" title="Sincronizar ahora">↻</button>
+          <button type="button" id="logout-btn" class="btn-ghost">Salir</button>
+        </div>
       </div>
+    </header>
 
-      <div class="balance-selector" role="tablist" aria-label="Tipo de balance">
-        <button type="button" class="mode-btn active" data-mode="total">
-          Balance Total
-        </button>
-        <button type="button" class="mode-btn" data-mode="without-receivables">
-          Sin lo que me deben
-        </button>
-        <button type="button" class="mode-btn" data-mode="accounts-only">
-          Solo Ahorro y Tarjetas
-        </button>
-      </div>
-    </section>
-
-    <!-- Filtro rápido solo para celular -->
-    <nav class="mobile-tabs" aria-label="Filtrar bloque">
-      <button type="button" class="tab-btn active" data-filter="all">Todas</button>
-      <button type="button" class="tab-btn" data-filter="ahorro">Ahorro</button>
-      <button type="button" class="tab-btn" data-filter="agricola">Agrícola</button>
-      <button type="button" class="tab-btn" data-filter="cuscatlan">Cuscatlán</button>
-      <button type="button" class="tab-btn" data-filter="deudas">Deudas</button>
-    </nav>
-
-    <!-- Grid de los 4 bloques -->
-    <section class="dashboard-grid" id="dashboard-grid">
-      <!-- 1. Cuenta de Ahorro -->
-      <article class="finance-card card-ahorro" data-card="ahorro">
-        <div class="card-header">
-          <div>
-            <h2>Cuenta de Ahorro</h2>
-            <p class="card-subtitle">Mis Fondos</p>
-          </div>
-          <div class="icon-badge icon-ahorro" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"/>
-              <path d="M2 9v1c0 1.1.9 2 2 2h1"/>
-              <path d="M16 11h.01"/>
-            </svg>
-          </div>
+    <main class="container">
+      <!-- Panel oscuro de Balance Total con selector -->
+      <section class="balance-banner">
+        <div class="balance-main">
+          <p class="balance-label" id="balance-label">BALANCE TOTAL</p>
+          <h1 class="balance-amount" id="balance-total">$0.00</h1>
+          <p class="balance-hint" id="balance-hint">
+            Incluye ahorro, tarjetas, lo que te deben y lo que debes
+          </p>
         </div>
 
-        <div class="metric-box">
-          <span class="metric-label">BALANCE ACTUAL</span>
-          <p class="metric-value" id="bal-ahorro">$0.00</p>
+        <div class="balance-selector" role="tablist" aria-label="Tipo de balance">
+          <button type="button" class="mode-btn active" data-mode="total">
+            Balance Total
+          </button>
+          <button type="button" class="mode-btn" data-mode="without-receivables">
+            Sin lo que me deben
+          </button>
+          <button type="button" class="mode-btn" data-mode="accounts-only">
+            Solo Ahorro y Tarjetas
+          </button>
         </div>
+      </section>
 
-        <form class="card-form" data-account="ahorro">
-          <input type="text" name="description" placeholder="Descripción (ej. Salario)" maxlength="50" required>
-          <div class="form-row">
-            <input type="number" name="amount" inputmode="decimal" step="0.01" min="0.01" placeholder="Monto" required>
-            <select name="sign">
-              <option value="1">Ingreso (+)</option>
-              <option value="-1">Retiro (-)</option>
-            </select>
+      <!-- Filtro rápido solo para celular -->
+      <nav class="mobile-tabs" aria-label="Filtrar bloque">
+        <button type="button" class="tab-btn active" data-filter="all">Todas</button>
+        <button type="button" class="tab-btn" data-filter="ahorro">Ahorro</button>
+        <button type="button" class="tab-btn" data-filter="agricola">Agrícola</button>
+        <button type="button" class="tab-btn" data-filter="cuscatlan">Cuscatlán</button>
+        <button type="button" class="tab-btn" data-filter="deudas">Deudas</button>
+      </nav>
+
+      <!-- Grid de los 4 bloques -->
+      <section class="dashboard-grid" id="dashboard-grid">
+        <!-- 1. Cuenta de Ahorro -->
+        <article class="finance-card card-ahorro" data-card="ahorro">
+          <div class="card-header">
+            <div>
+              <h2>Cuenta de Ahorro</h2>
+              <p class="card-subtitle">Mis Fondos</p>
+            </div>
+            <div class="icon-badge icon-ahorro" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"/>
+                <path d="M2 9v1c0 1.1.9 2 2 2h1"/>
+                <path d="M16 11h.01"/>
+              </svg>
+            </div>
           </div>
-          <button type="submit" class="btn btn-ahorro">Agregar</button>
-        </form>
 
-        <div class="movements-wrapper">
-          <ul class="movements-list" id="list-ahorro"></ul>
-          <p class="empty-msg" id="empty-ahorro">Sin movimientos</p>
-        </div>
-      </article>
-
-      <!-- 2. Tarjeta Agrícola -->
-      <article class="finance-card card-agricola" data-card="agricola">
-        <div class="card-header">
-          <div>
-            <h2>Tarjeta Agrícola</h2>
-            <p class="card-subtitle">Tarjeta de Crédito</p>
+          <div class="metric-box">
+            <span class="metric-label">BALANCE ACTUAL</span>
+            <p class="metric-value" id="bal-ahorro">$0.00</p>
           </div>
-          <div class="icon-badge icon-agricola" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect width="20" height="14" x="2" y="5" rx="2"/>
-              <line x1="2" x2="22" y1="10" y2="10"/>
-            </svg>
+
+          <form class="card-form" data-account="ahorro">
+            <input type="text" name="description" placeholder="Descripción (ej. Salario)" maxlength="50" required>
+            <div class="form-row">
+              <input type="number" name="amount" inputmode="decimal" step="0.01" min="0.01" placeholder="Monto" required>
+              <select name="sign">
+                <option value="1">Ingreso (+)</option>
+                <option value="-1">Retiro (-)</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-ahorro">Agregar</button>
+          </form>
+
+          <div class="movements-wrapper">
+            <ul class="movements-list" id="list-ahorro"></ul>
+            <p class="empty-msg" id="empty-ahorro">Sin movimientos</p>
           </div>
-        </div>
+        </article>
 
-        <div class="metric-box">
-          <span class="metric-label">DEUDA TOTAL</span>
-          <p class="metric-value debt-value" id="bal-agricola">$0.00</p>
-        </div>
-
-        <form class="card-form" data-account="agricola">
-          <input type="text" name="description" placeholder="Descripción (ej. Súper)" maxlength="50" required>
-          <div class="form-row">
-            <input type="number" name="amount" inputmode="decimal" step="0.01" min="0.01" placeholder="Monto" required>
-            <select name="sign">
-              <option value="-1">Gasto (-)</option>
-              <option value="1">Abono (+)</option>
-            </select>
+        <!-- 2. Tarjeta Agrícola -->
+        <article class="finance-card card-agricola" data-card="agricola">
+          <div class="card-header">
+            <div>
+              <h2>Tarjeta Agrícola</h2>
+              <p class="card-subtitle">Tarjeta de Crédito</p>
+            </div>
+            <div class="icon-badge icon-agricola" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect width="20" height="14" x="2" y="5" rx="2"/>
+                <line x1="2" x2="22" y1="10" y2="10"/>
+              </svg>
+            </div>
           </div>
-          <button type="submit" class="btn btn-agricola">Agregar</button>
-        </form>
 
-        <div class="movements-wrapper">
-          <ul class="movements-list" id="list-agricola"></ul>
-          <p class="empty-msg" id="empty-agricola">Sin movimientos</p>
-        </div>
-      </article>
-
-      <!-- 3. Tarjeta Cuscatlán -->
-      <article class="finance-card card-cuscatlan" data-card="cuscatlan">
-        <div class="card-header">
-          <div>
-            <h2>Tarjeta Cuscatlán</h2>
-            <p class="card-subtitle">Tarjeta de Crédito</p>
+          <div class="metric-box">
+            <span class="metric-label">DEUDA TOTAL</span>
+            <p class="metric-value debt-value" id="bal-agricola">$0.00</p>
           </div>
-          <div class="icon-badge icon-cuscatlan" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect width="20" height="14" x="2" y="5" rx="2"/>
-              <line x1="2" x2="22" y1="10" y2="10"/>
-            </svg>
+
+          <form class="card-form" data-account="agricola">
+            <input type="text" name="description" placeholder="Descripción (ej. Súper)" maxlength="50" required>
+            <div class="form-row">
+              <input type="number" name="amount" inputmode="decimal" step="0.01" min="0.01" placeholder="Monto" required>
+              <select name="sign">
+                <option value="-1">Gasto (-)</option>
+                <option value="1">Abono (+)</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-agricola">Agregar</button>
+          </form>
+
+          <div class="movements-wrapper">
+            <ul class="movements-list" id="list-agricola"></ul>
+            <p class="empty-msg" id="empty-agricola">Sin movimientos</p>
           </div>
-        </div>
+        </article>
 
-        <div class="metric-box">
-          <span class="metric-label">DEUDA TOTAL</span>
-          <p class="metric-value debt-value" id="bal-cuscatlan">$0.00</p>
-        </div>
-
-        <form class="card-form" data-account="cuscatlan">
-          <input type="text" name="description" placeholder="Descripción (ej. Gasolina)" maxlength="50" required>
-          <div class="form-row">
-            <input type="number" name="amount" inputmode="decimal" step="0.01" min="0.01" placeholder="Monto" required>
-            <select name="sign">
-              <option value="-1">Gasto (-)</option>
-              <option value="1">Abono (+)</option>
-            </select>
+        <!-- 3. Tarjeta Cuscatlán -->
+        <article class="finance-card card-cuscatlan" data-card="cuscatlan">
+          <div class="card-header">
+            <div>
+              <h2>Tarjeta Cuscatlán</h2>
+              <p class="card-subtitle">Tarjeta de Crédito</p>
+            </div>
+            <div class="icon-badge icon-cuscatlan" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect width="20" height="14" x="2" y="5" rx="2"/>
+                <line x1="2" x2="22" y1="10" y2="10"/>
+              </svg>
+            </div>
           </div>
-          <button type="submit" class="btn btn-cuscatlan">Agregar</button>
-        </form>
 
-        <div class="movements-wrapper">
-          <ul class="movements-list" id="list-cuscatlan"></ul>
-          <p class="empty-msg" id="empty-cuscatlan">Sin movimientos</p>
-        </div>
-      </article>
-
-      <!-- 4. Reintegros y Deudas -->
-      <article class="finance-card card-deudas" data-card="deudas">
-        <div class="card-header">
-          <div>
-            <h2>Reintegros y Deudas</h2>
-            <p class="card-subtitle">Por cobrar y por pagar</p>
+          <div class="metric-box">
+            <span class="metric-label">DEUDA TOTAL</span>
+            <p class="metric-value debt-value" id="bal-cuscatlan">$0.00</p>
           </div>
-          <div class="icon-badge icon-deudas" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M16 3h5v5"/>
-              <path d="M8 3H3v5"/>
-              <path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/>
-              <path d="m15 9 6-6"/>
-            </svg>
+
+          <form class="card-form" data-account="cuscatlan">
+            <input type="text" name="description" placeholder="Descripción (ej. Gasolina)" maxlength="50" required>
+            <div class="form-row">
+              <input type="number" name="amount" inputmode="decimal" step="0.01" min="0.01" placeholder="Monto" required>
+              <select name="sign">
+                <option value="-1">Gasto (-)</option>
+                <option value="1">Abono (+)</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-cuscatlan">Agregar</button>
+          </form>
+
+          <div class="movements-wrapper">
+            <ul class="movements-list" id="list-cuscatlan"></ul>
+            <p class="empty-msg" id="empty-cuscatlan">Sin movimientos</p>
           </div>
-        </div>
+        </article>
 
-        <div class="metric-box">
-          <span class="metric-label">NETO REINTEGROS / DEUDAS</span>
-          <p class="metric-value deudas-value" id="bal-deudas">$0.00</p>
-          <div class="deudas-breakdown">
-            <span class="pill-pos">Me deben: <strong id="total-me-deben">$0.00</strong></span>
-            <span class="pill-neg">Debo: <strong id="total-yo-debo">$0.00</strong></span>
+        <!-- 4. Reintegros y Deudas -->
+        <article class="finance-card card-deudas" data-card="deudas">
+          <div class="card-header">
+            <div>
+              <h2>Reintegros y Deudas</h2>
+              <p class="card-subtitle">Por cobrar y por pagar</p>
+            </div>
+            <div class="icon-badge icon-deudas" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 3h5v5"/>
+                <path d="M8 3H3v5"/>
+                <path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/>
+                <path d="m15 9 6-6"/>
+              </svg>
+            </div>
           </div>
-        </div>
 
-        <form class="card-form" data-account="deudas">
-          <input type="text" name="description" placeholder="Persona o concepto" maxlength="50" required>
-          <div class="form-row">
-            <input type="number" name="amount" inputmode="decimal" step="0.01" min="0.01" placeholder="Monto" required>
-            <select name="sign">
-              <option value="1">Me deben (+)</option>
-              <option value="-1">Yo debo (-)</option>
-            </select>
+          <div class="metric-box">
+            <span class="metric-label">NETO REINTEGROS / DEUDAS</span>
+            <p class="metric-value deudas-value" id="bal-deudas">$0.00</p>
+            <div class="deudas-breakdown">
+              <span class="pill-pos">Me deben: <strong id="total-me-deben">$0.00</strong></span>
+              <span class="pill-neg">Debo: <strong id="total-yo-debo">$0.00</strong></span>
+            </div>
           </div>
-          <button type="submit" class="btn btn-deudas">Agregar</button>
-        </form>
 
-        <div class="movements-wrapper">
-          <ul class="movements-list" id="list-deudas"></ul>
-          <p class="empty-msg" id="empty-deudas">Sin movimientos</p>
-        </div>
-      </article>
-    </section>
-  </main>
+          <form class="card-form" data-account="deudas">
+            <input type="text" name="description" placeholder="Persona o concepto" maxlength="50" required>
+            <div class="form-row">
+              <input type="number" name="amount" inputmode="decimal" step="0.01" min="0.01" placeholder="Monto" required>
+              <select name="sign">
+                <option value="1">Me deben (+)</option>
+                <option value="-1">Yo debo (-)</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-deudas">Agregar</button>
+          </form>
 
+          <div class="movements-wrapper">
+            <ul class="movements-list" id="list-deudas"></ul>
+            <p class="empty-msg" id="empty-deudas">Sin movimientos</p>
+          </div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <!-- SDK oficial de Supabase (debe cargarse SIEMPRE antes de app.js) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="app.js"></script>
 </body>
 </html>
