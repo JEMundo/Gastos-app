@@ -6,7 +6,10 @@ const SUPABASE_ANON_KEY = "sb_publishable_KhKXrRnChWSduetgBAqFGg_6B5ScVke";
 
 const MODE_STORAGE_KEY = "mis_finanzas_balance_mode";
 const ACCOUNTS = ["ahorro", "agricola", "cuscatlan", "deudas"];
-
+const CARD_LABELS = {
+  agricola: "Tarjeta Agrícola",
+  cuscatlan: "Tarjeta Cuscatlán",
+};
 const BALANCE_MODES = {
   total: {
     label: "BALANCE TOTAL",
@@ -117,8 +120,19 @@ function bindUIEvents() {
     fetchMovements();
   });
 
-  forms.forEach((form) => {
+ forms.forEach((form) => {
     form.addEventListener("submit", handleAddMovement);
+
+    const savingsToggle = form.querySelector(".savings-toggle");
+    if (savingsToggle) {
+      const signSelect = form.elements.sign;
+      const updateToggleVisibility = () => {
+        const isAbono = Number(signSelect.value) === 1;
+        savingsToggle.classList.toggle("hidden", !isAbono);
+      };
+      signSelect.addEventListener("change", updateToggleVisibility);
+      updateToggleVisibility();
+    }
   });
 
   modeButtons.forEach((btn) => {
@@ -240,16 +254,33 @@ async function handleAddMovement(event) {
   submitBtn.textContent = "Guardando...";
   setSyncStatus("syncing", "Guardando...");
 
-  const { data, error } = await supabaseClient
-    .from("movements")
-    .insert({
+const deductFromSavings =
+    sign === 1 &&
+    Boolean(form.elements.fromSavings?.checked) &&
+    Boolean(CARD_LABELS[account]);
+
+  const rowsToInsert = [
+    {
       user_id: currentUser.id,
       account,
       description,
       amount: Number((rawAmount * sign).toFixed(2)),
-    })
-    .select("id, account, description, amount, created_at")
-    .single();
+    },
+  ];
+
+  if (deductFromSavings) {
+    rowsToInsert.push({
+      user_id: currentUser.id,
+      account: "ahorro",
+      description: `Pago ${CARD_LABELS[account]}: ${description}`,
+      amount: Number((-rawAmount).toFixed(2)),
+    });
+  }
+
+  const { data, error } = await supabaseClient
+    .from("movements")
+    .insert(rowsToInsert)
+    .select("id, account, description, amount, created_at");
 
   submitBtn.disabled = false;
   submitBtn.textContent = "Agregar";
@@ -261,13 +292,15 @@ async function handleAddMovement(event) {
     return;
   }
 
-  state.movements.unshift({
-    id: data.id,
-    account: data.account,
-    description: data.description,
-    amount: Number(data.amount),
-    createdAt: data.created_at,
-  });
+  const insertedRows = (data || []).map((row) => ({
+    id: row.id,
+    account: row.account,
+    description: row.description,
+    amount: Number(row.amount),
+    createdAt: row.created_at,
+  }));
+
+  state.movements.unshift(...insertedRows);
 
   setSyncStatus("ok", "Conectado");
   render();

@@ -505,7 +505,31 @@ body {
 .card-form select:focus {
   border-color: var(--agricola);
 }
+.savings-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text);
+  background-color: var(--ahorro-soft);
+  border: 1px solid #bbf7d0;
+  padding: 8px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  user-select: none;
+}
 
+.savings-toggle input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: auto;
+  padding: 0;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--ahorro-dark);
+  cursor: pointer;
+}
 .btn {
   width: 100%;
   min-height: 44px;
