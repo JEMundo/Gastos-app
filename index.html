@@ -13,13 +13,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 </head>
 <body>
-  <!-- Pantalla de carga mientras Supabase verifica si ya tienes sesión activa, saludos -->
+  <!-- Pantalla de carga mientras Supabase verifica si ya tienes sesión activa -->
   <div id="loading-screen" class="loading-screen">
     <div class="spinner"></div>
     <p>Conectando con Supabase...</p>
   </div>
 
-  <!-- Pantalla de inicio de sesión (oculta el dashboard a visitantes) -->
+  <!-- Pantalla de inicio de sesión -->
   <section id="auth-screen" class="auth-screen hidden">
     <div class="auth-card">
       <div class="brand auth-brand">
@@ -49,7 +49,7 @@
     </div>
   </section>
 
-  <!-- App principal (permanece oculta hasta iniciar sesión) -->
+  <!-- App principal -->
   <div id="app-shell" class="hidden">
     <header class="topbar">
       <div class="topbar-inner">
@@ -137,6 +137,10 @@
                 <option value="-1">Retiro (-)</option>
               </select>
             </div>
+            <label class="viatico-toggle hidden">
+              <input type="checkbox" name="isViatico">
+              <span>Es viático (sumar a por cobrar)</span>
+            </label>
             <button type="submit" class="btn btn-ahorro">Agregar</button>
           </form>
 
@@ -175,6 +179,10 @@
                 <option value="1">Abono (+)</option>
               </select>
             </div>
+            <label class="viatico-toggle hidden">
+              <input type="checkbox" name="isViatico">
+              <span>Es viático (sumar a por cobrar)</span>
+            </label>
             <label class="savings-toggle hidden">
               <input type="checkbox" name="fromSavings" checked>
               <span>Descontar de Cuenta de Ahorro</span>
@@ -217,6 +225,10 @@
                 <option value="1">Abono (+)</option>
               </select>
             </div>
+            <label class="viatico-toggle hidden">
+              <input type="checkbox" name="isViatico">
+              <span>Es viático (sumar a por cobrar)</span>
+            </label>
             <label class="savings-toggle hidden">
               <input type="checkbox" name="fromSavings" checked>
               <span>Descontar de Cuenta de Ahorro</span>
@@ -254,6 +266,20 @@
               <span class="pill-pos">Me deben: <strong id="total-me-deben">$0.00</strong></span>
               <span class="pill-neg">Debo: <strong id="total-yo-debo">$0.00</strong></span>
             </div>
+
+            <!-- Apartado de Viáticos acumulados -->
+            <div class="viaticos-box">
+              <div class="viaticos-info">
+                <span class="viaticos-label">Viáticos acumulados</span>
+                <div class="viaticos-numbers">
+                  <strong class="viaticos-total" id="total-viaticos">$0.00</strong>
+                  <span class="viaticos-count" id="count-viaticos">0 pendientes</span>
+                </div>
+              </div>
+              <button type="button" id="settle-viaticos-btn" class="btn-viaticos-settle" disabled>
+                Liquidar
+              </button>
+            </div>
           </div>
 
           <form class="card-form" data-account="deudas">
@@ -265,6 +291,10 @@
                 <option value="-1">Yo debo (-)</option>
               </select>
             </div>
+            <label class="viatico-toggle hidden">
+              <input type="checkbox" name="isViatico">
+              <span>Marcar como viático</span>
+            </label>
             <button type="submit" class="btn btn-deudas">Agregar</button>
           </form>
 
@@ -275,6 +305,79 @@
         </article>
       </section>
     </main>
+  </div>
+
+  <!-- Modal para editar o solventar movimientos de deudas y viáticos -->
+  <div id="debt-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="modal-title">Editar o solventar</h3>
+          <p id="modal-subtitle" class="modal-subtitle"></p>
+        </div>
+        <button type="button" id="modal-close-btn" class="btn-delete" title="Cerrar">✕</button>
+      </div>
+
+      <div class="modal-tabs" id="modal-tabs">
+        <button type="button" class="modal-tab-btn active" data-modal-tab="partial">Parcial</button>
+        <button type="button" class="modal-tab-btn" data-modal-tab="complete">Completa</button>
+        <button type="button" class="modal-tab-btn" data-modal-tab="edit" id="modal-tab-edit">Editar</button>
+      </div>
+
+      <form id="debt-modal-form" class="modal-form" novalidate>
+        <!-- Modo 1: Solventar parcial -->
+        <div id="modal-partial-section" class="modal-section">
+          <div class="field-group">
+            <label for="modal-partial-amount">Monto a solventar ($)</label>
+            <input type="number" id="modal-partial-amount" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00">
+          </div>
+          <p id="modal-partial-preview" class="modal-hint"></p>
+        </div>
+
+        <!-- Modo 2: Solventar completo -->
+        <div id="modal-complete-section" class="modal-section hidden">
+          <p id="modal-complete-text" class="modal-complete-box"></p>
+        </div>
+
+        <!-- Modo 3: Editar registro -->
+        <div id="modal-edit-section" class="modal-section hidden">
+          <div class="field-group">
+            <label for="modal-edit-desc">Descripción</label>
+            <input type="text" id="modal-edit-desc" maxlength="80">
+          </div>
+          <div class="form-row">
+            <div class="field-group">
+              <label for="modal-edit-amount">Monto ($)</label>
+              <input type="number" id="modal-edit-amount" inputmode="decimal" step="0.01" min="0.01">
+            </div>
+            <div class="field-group">
+              <label for="modal-edit-sign">Tipo</label>
+              <select id="modal-edit-sign">
+                <option value="1">Me deben (+)</option>
+                <option value="-1">Yo debo (-)</option>
+              </select>
+            </div>
+          </div>
+          <label id="modal-edit-viatico-wrap" class="viatico-toggle">
+            <input type="checkbox" id="modal-edit-viatico">
+            <span>Contar en Viáticos acumulados</span>
+          </label>
+        </div>
+
+        <!-- Opción automática hacia Cuenta de Ahorro (solo en Parcial y Completa) -->
+        <label id="modal-savings-wrap" class="savings-toggle">
+          <input type="checkbox" id="modal-sync-savings" checked>
+          <span id="modal-savings-label">Sumar ingreso a Cuenta de Ahorro</span>
+        </label>
+
+        <p id="modal-error" class="auth-error hidden"></p>
+
+        <div class="modal-actions">
+          <button type="button" id="modal-cancel-btn" class="btn-modal-cancel">Cancelar</button>
+          <button type="submit" id="modal-submit-btn" class="btn btn-deudas">Guardar</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- SDK oficial de Supabase (debe cargarse SIEMPRE antes de app.js) -->

@@ -1,15 +1,23 @@
 // ============== CONFIGURACIÓN DE SUPABASE ==============
-// Solo reemplaza la línea 4 con tu Publishable key (o anon public key) desde Project Settings > API Keys
 const SUPABASE_URL = "https://msngvspesxnavzekkehn.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_KhKXrRnChWSduetgBAqFGg_6B5ScVke";
 // =======================================================
 
 const MODE_STORAGE_KEY = "mis_finanzas_balance_mode";
 const ACCOUNTS = ["ahorro", "agricola", "cuscatlan", "deudas"];
+const VIATICO_PREFIX = "[Viático] ";
+
 const CARD_LABELS = {
   agricola: "Tarjeta Agrícola",
   cuscatlan: "Tarjeta Cuscatlán",
 };
+
+const SOURCE_LABELS = {
+  ahorro: "Cuenta de Ahorro",
+  agricola: "Tarjeta Agrícola",
+  cuscatlan: "Tarjeta Cuscatlán",
+};
+
 const BALANCE_MODES = {
   total: {
     label: "BALANCE TOTAL",
@@ -33,6 +41,15 @@ let activeMobileFilter = "all";
 let state = {
   balanceMode: localStorage.getItem(MODE_STORAGE_KEY) || "total",
   movements: [],
+};
+
+// Estado del modal de editar / solventar
+let modalContext = {
+  type: null, // "single" | "viaticos"
+  movement: null,
+  tab: "partial", // "partial" | "complete" | "edit"
+  totalAmount: 0,
+  isPositive: true,
 };
 
 // Referencias del DOM
@@ -59,6 +76,41 @@ const mobileTabButtons = document.querySelectorAll(".tab-btn");
 const cardElements = document.querySelectorAll(".finance-card");
 const forms = document.querySelectorAll(".card-form");
 
+const totalViaticosEl = document.getElementById("total-viaticos");
+const countViaticosEl = document.getElementById("count-viaticos");
+const settleViaticosBtn = document.getElementById("settle-viaticos-btn");
+
+// Referencias del Modal
+const debtModal = document.getElementById("debt-modal");
+const modalCloseBtn = document.getElementById("modal-close-btn");
+const modalCancelBtn = document.getElementById("modal-cancel-btn");
+const modalTitleEl = document.getElementById("modal-title");
+const modalSubtitleEl = document.getElementById("modal-subtitle");
+const modalTabsEl = document.getElementById("modal-tabs");
+const modalTabButtons = document.querySelectorAll(".modal-tab-btn");
+const modalTabEditBtn = document.getElementById("modal-tab-edit");
+const debtModalForm = document.getElementById("debt-modal-form");
+
+const modalPartialSection = document.getElementById("modal-partial-section");
+const modalPartialAmount = document.getElementById("modal-partial-amount");
+const modalPartialPreview = document.getElementById("modal-partial-preview");
+
+const modalCompleteSection = document.getElementById("modal-complete-section");
+const modalCompleteText = document.getElementById("modal-complete-text");
+
+const modalEditSection = document.getElementById("modal-edit-section");
+const modalEditDesc = document.getElementById("modal-edit-desc");
+const modalEditAmount = document.getElementById("modal-edit-amount");
+const modalEditSign = document.getElementById("modal-edit-sign");
+const modalEditViaticoWrap = document.getElementById("modal-edit-viatico-wrap");
+const modalEditViatico = document.getElementById("modal-edit-viatico");
+
+const modalSavingsWrap = document.getElementById("modal-savings-wrap");
+const modalSyncSavings = document.getElementById("modal-sync-savings");
+const modalSavingsLabel = document.getElementById("modal-savings-label");
+const modalErrorEl = document.getElementById("modal-error");
+const modalSubmitBtn = document.getElementById("modal-submit-btn");
+
 init();
 
 async function init() {
@@ -69,15 +121,13 @@ async function init() {
     SUPABASE_ANON_KEY.includes("PEGA_AQUI")
   ) {
     showAuthScreen(
-      "Falta pegar tu Publishable / anon key de Supabase en la línea 4 de app.js."
+      "Falta pegar tu Publishable / anon key de Supabase en la línea 3 de app.js."
     );
     return;
   }
 
-  // Crea la conexión con tu proyecto en Supabase
   supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-  // Revisa si ya existe una sesión guardada en este dispositivo
   const {
     data: { session },
     error,
@@ -94,7 +144,6 @@ async function init() {
     showAuthScreen();
   }
 
-  // Escucha automáticamente cuando inicias o cierras sesión
   supabaseClient.auth.onAuthStateChange(async (_event, newSession) => {
     if (newSession?.user) {
       if (!currentUser || currentUser.id !== newSession.user.id) {
@@ -120,19 +169,11 @@ function bindUIEvents() {
     fetchMovements();
   });
 
- forms.forEach((form) => {
+  forms.forEach((form) => {
     form.addEventListener("submit", handleAddMovement);
-
-    const savingsToggle = form.querySelector(".savings-toggle");
-    if (savingsToggle) {
-      const signSelect = form.elements.sign;
-      const updateToggleVisibility = () => {
-        const isAbono = Number(signSelect.value) === 1;
-        savingsToggle.classList.toggle("hidden", !isAbono);
-      };
-      signSelect.addEventListener("change", updateToggleVisibility);
-      updateToggleVisibility();
-    }
+    const signSelect = form.elements.sign;
+    signSelect.addEventListener("change", () => updateFormToggles(form));
+    updateFormToggles(form);
   });
 
   modeButtons.forEach((btn) => {
@@ -152,6 +193,60 @@ function bindUIEvents() {
       applyMobileFilter();
     });
   });
+
+  // Eventos del apartado de viáticos y modal
+  settleViaticosBtn.addEventListener("click", openViaticosSettleModal);
+  modalCloseBtn.addEventListener("click", closeDebtModal);
+  modalCancelBtn.addEventListener("click", closeDebtModal);
+
+  debtModal.addEventListener("click", (event) => {
+    if (event.target === debtModal) closeDebtModal();
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !debtModal.classList.contains("hidden")) {
+      closeDebtModal();
+    }
+  });
+
+  modalTabButtons.forEach((btn) => {
+    btn.addEventListener("click", () => setModalTab(btn.dataset.modalTab));
+  });
+
+  modalPartialAmount.addEventListener("input", updatePartialPreview);
+
+  modalEditSign.addEventListener("change", () => {
+    const isMeDeben = Number(modalEditSign.value) === 1;
+    modalEditViaticoWrap.classList.toggle("hidden", !isMeDeben);
+    if (!isMeDeben) modalEditViatico.checked = false;
+  });
+
+  debtModalForm.addEventListener("submit", handleDebtModalSubmit);
+}
+
+function updateFormToggles(form) {
+  const account = form.dataset.account;
+  const sign = Number(form.elements.sign.value);
+  const savingsToggle = form.querySelector(".savings-toggle");
+  const viaticoToggle = form.querySelector(".viatico-toggle");
+
+  // Casilla "Descontar de Cuenta de Ahorro" solo en Abono (+) de tarjetas
+  if (savingsToggle) {
+    const showSavings = Boolean(CARD_LABELS[account]) && sign === 1;
+    savingsToggle.classList.toggle("hidden", !showSavings);
+  }
+
+  // Casilla "Es viático":
+  // - En Tarjetas y Ahorro: aparece cuando es Gasto (-) / Retiro (-)
+  // - En Deudas: aparece cuando es Me deben (+)
+  if (viaticoToggle) {
+    const showViatico =
+      account === "deudas" ? sign === 1 : sign === -1;
+    viaticoToggle.classList.toggle("hidden", !showViatico);
+    if (!showViatico && form.elements.isViatico) {
+      form.elements.isViatico.checked = false;
+    }
+  }
 }
 
 function showAuthScreen(errorMessage = "") {
@@ -207,6 +302,26 @@ function setSyncStatus(type, text) {
   statusText.textContent = text;
 }
 
+// ============== UTILIDADES DE VIÁTICOS ==============
+
+function isViaticoMovement(movement) {
+  return (
+    movement.account === "deudas" &&
+    movement.amount > 0 &&
+    movement.description.startsWith(VIATICO_PREFIX)
+  );
+}
+
+function stripViaticoPrefix(text) {
+  return text.startsWith(VIATICO_PREFIX)
+    ? text.slice(VIATICO_PREFIX.length)
+    : text;
+}
+
+function getPendingViaticos() {
+  return state.movements.filter(isViaticoMovement);
+}
+
 // ============== OPERACIONES CON SUPABASE ==============
 
 async function fetchMovements() {
@@ -250,32 +365,73 @@ async function handleAddMovement(event) {
 
   if (!description || isNaN(rawAmount) || rawAmount <= 0) return;
 
-  submitBtn.disabled = true;
-  submitBtn.textContent = "Guardando...";
-  setSyncStatus("syncing", "Guardando...");
-
-const deductFromSavings =
+  const fixedAmount = Number(rawAmount.toFixed(2));
+  const deductFromSavings =
     sign === 1 &&
     Boolean(form.elements.fromSavings?.checked) &&
     Boolean(CARD_LABELS[account]);
 
-  const rowsToInsert = [
-    {
+  const isViaticoFromSource =
+    sign === -1 &&
+    Boolean(form.elements.isViatico?.checked) &&
+    Boolean(SOURCE_LABELS[account]);
+
+  const isDirectViatico =
+    account === "deudas" &&
+    sign === 1 &&
+    Boolean(form.elements.isViatico?.checked);
+
+  const rowsToInsert = [];
+
+  if (deductFromSavings) {
+    rowsToInsert.push(
+      {
+        user_id: currentUser.id,
+        account,
+        description,
+        amount: fixedAmount,
+      },
+      {
+        user_id: currentUser.id,
+        account: "ahorro",
+        description: `Pago ${CARD_LABELS[account]}: ${description}`,
+        amount: -fixedAmount,
+      }
+    );
+  } else if (isViaticoFromSource) {
+    rowsToInsert.push(
+      {
+        user_id: currentUser.id,
+        account,
+        description: `${description} (Viático)`,
+        amount: -fixedAmount,
+      },
+      {
+        user_id: currentUser.id,
+        account: "deudas",
+        description: `${VIATICO_PREFIX}${SOURCE_LABELS[account]}: ${description}`,
+        amount: fixedAmount,
+      }
+    );
+  } else if (isDirectViatico) {
+    rowsToInsert.push({
+      user_id: currentUser.id,
+      account: "deudas",
+      description: `${VIATICO_PREFIX}${stripViaticoPrefix(description)}`,
+      amount: fixedAmount,
+    });
+  } else {
+    rowsToInsert.push({
       user_id: currentUser.id,
       account,
       description,
-      amount: Number((rawAmount * sign).toFixed(2)),
-    },
-  ];
-
-  if (deductFromSavings) {
-    rowsToInsert.push({
-      user_id: currentUser.id,
-      account: "ahorro",
-      description: `Pago ${CARD_LABELS[account]}: ${description}`,
-      amount: Number((-rawAmount).toFixed(2)),
+      amount: Number((fixedAmount * sign).toFixed(2)),
     });
   }
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Guardando...";
+  setSyncStatus("syncing", "Guardando...");
 
   const { data, error } = await supabaseClient
     .from("movements")
@@ -307,6 +463,8 @@ const deductFromSavings =
 
   form.elements.description.value = "";
   form.elements.amount.value = "";
+  if (form.elements.isViatico) form.elements.isViatico.checked = false;
+  if (form.elements.fromSavings) form.elements.fromSavings.checked = true;
   form.elements.description.focus();
 }
 
@@ -331,6 +489,323 @@ async function deleteMovement(id) {
   state.movements = state.movements.filter((m) => m.id !== id);
   setSyncStatus("ok", "Conectado");
   render();
+}
+
+// ============== MODAL DE EDITAR / SOLVENTAR ==============
+
+function openSingleDebtModal(movement) {
+  const absAmount = Math.abs(movement.amount);
+  const isPositive = movement.amount >= 0;
+  const cleanDesc = stripViaticoPrefix(movement.description);
+
+  modalContext = {
+    type: "single",
+    movement,
+    tab: "partial",
+    totalAmount: absAmount,
+    isPositive,
+  };
+
+  modalTitleEl.textContent = "Editar o solventar";
+  modalSubtitleEl.textContent = `${cleanDesc} · ${formatCurrency(movement.amount, true)}`;
+
+  modalTabEditBtn.classList.remove("hidden");
+  modalTabsEl.classList.remove("two-cols");
+
+  modalPartialAmount.value = "";
+  modalPartialAmount.max = absAmount.toFixed(2);
+  modalPartialAmount.placeholder = `Máx. ${absAmount.toFixed(2)}`;
+
+  modalEditDesc.value = cleanDesc;
+  modalEditAmount.value = absAmount.toFixed(2);
+  modalEditSign.value = isPositive ? "1" : "-1";
+  modalEditViatico.checked = isViaticoMovement(movement);
+  modalEditViaticoWrap.classList.toggle("hidden", !isPositive);
+
+  modalSyncSavings.checked = true;
+  modalSavingsLabel.textContent = isPositive
+    ? "Sumar ingreso a Cuenta de Ahorro"
+    : "Descontar retiro de Cuenta de Ahorro";
+
+  modalCompleteText.textContent = isPositive
+    ? `Se marcará como solventado por completo (${formatCurrency(absAmount)}) y se quitará de tus pendientes.`
+    : `Se marcará como pagado por completo (${formatCurrency(absAmount)}) y se quitará de tus deudas.`;
+
+  setModalError("");
+  setModalTab("partial");
+  debtModal.classList.remove("hidden");
+  modalPartialAmount.focus();
+}
+
+function openViaticosSettleModal() {
+  const pending = getPendingViaticos();
+  if (pending.length === 0) return;
+
+  const total = cleanZero(
+    pending.reduce((sum, item) => sum + item.amount, 0)
+  );
+
+  modalContext = {
+    type: "viaticos",
+    movement: null,
+    tab: "complete",
+    totalAmount: total,
+    isPositive: true,
+  };
+
+  modalTitleEl.textContent = "Liquidar viáticos acumulados";
+  modalSubtitleEl.textContent = `Total pendiente: ${formatCurrency(total)} (${pending.length} ${pending.length === 1 ? "movimiento" : "movimientos"})`;
+
+  modalTabEditBtn.classList.add("hidden");
+  modalTabsEl.classList.add("two-cols");
+
+  modalPartialAmount.value = "";
+  modalPartialAmount.max = total.toFixed(2);
+  modalPartialAmount.placeholder = `Máx. ${total.toFixed(2)}`;
+
+  modalSyncSavings.checked = true;
+  modalSavingsLabel.textContent = "Sumar reintegro a Cuenta de Ahorro";
+
+  modalCompleteText.textContent = `Se liquidarán los ${pending.length} viáticos acumulados por un total de ${formatCurrency(total)} y volverá a $0.00.`;
+
+  setModalError("");
+  setModalTab("complete");
+  debtModal.classList.remove("hidden");
+}
+
+function closeDebtModal() {
+  debtModal.classList.add("hidden");
+  setModalError("");
+}
+
+function setModalError(message) {
+  if (message) {
+    modalErrorEl.textContent = message;
+    modalErrorEl.classList.remove("hidden");
+  } else {
+    modalErrorEl.classList.add("hidden");
+  }
+}
+
+function setModalTab(tab) {
+  modalContext.tab = tab;
+  setModalError("");
+
+  modalTabButtons.forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.modalTab === tab);
+  });
+
+  modalPartialSection.classList.toggle("hidden", tab !== "partial");
+  modalCompleteSection.classList.toggle("hidden", tab !== "complete");
+  modalEditSection.classList.toggle("hidden", tab !== "edit");
+  modalSavingsWrap.classList.toggle("hidden", tab === "edit");
+
+  if (tab === "partial") {
+    modalSubmitBtn.textContent = "Aplicar parcial";
+    updatePartialPreview();
+  } else if (tab === "complete") {
+    modalSubmitBtn.textContent = "Solventar todo";
+  } else {
+    modalSubmitBtn.textContent = "Guardar cambios";
+  }
+}
+
+function updatePartialPreview() {
+  const val = parseFloat(modalPartialAmount.value);
+  if (isNaN(val) || val <= 0) {
+    modalPartialPreview.textContent = `Saldo actual pendiente: ${formatCurrency(modalContext.totalAmount)}`;
+    return;
+  }
+
+  if (val > modalContext.totalAmount + 0.005) {
+    modalPartialPreview.textContent = `El monto supera el saldo pendiente (${formatCurrency(modalContext.totalAmount)}).`;
+    return;
+  }
+
+  const remaining = cleanZero(modalContext.totalAmount - val);
+  if (remaining === 0) {
+    modalPartialPreview.textContent =
+      "Cubre el 100 %: se marcará como solventado por completo.";
+  } else {
+    modalPartialPreview.textContent = `Quedará pendiente: ${formatCurrency(remaining)}`;
+  }
+}
+
+async function handleDebtModalSubmit(event) {
+  event.preventDefault();
+  if (!supabaseClient || !currentUser) return;
+
+  setModalError("");
+
+  const { type, movement, tab, totalAmount, isPositive } = modalContext;
+  const syncToSavings = modalSyncSavings.checked;
+
+  // Validaciones previas antes de llamar a Supabase
+  let partialValue = 0;
+  if (tab === "partial") {
+    partialValue = parseFloat(modalPartialAmount.value);
+    if (isNaN(partialValue) || partialValue <= 0) {
+      setModalError("Ingresa un monto válido mayor a $0.00.");
+      return;
+    }
+    if (partialValue > totalAmount + 0.005) {
+      setModalError(
+        `El monto no puede ser mayor al saldo pendiente (${formatCurrency(totalAmount)}).`
+      );
+      return;
+    }
+    partialValue = Number(Math.min(partialValue, totalAmount).toFixed(2));
+  }
+
+  let editDesc = "";
+  let editAmount = 0;
+  let editSign = 1;
+  if (tab === "edit") {
+    editDesc = modalEditDesc.value.trim();
+    editAmount = parseFloat(modalEditAmount.value);
+    editSign = Number(modalEditSign.value);
+
+    if (!editDesc || isNaN(editAmount) || editAmount <= 0) {
+      setModalError("Completa una descripción y un monto mayor a $0.00.");
+      return;
+    }
+    editAmount = Number(editAmount.toFixed(2));
+  }
+
+  modalSubmitBtn.disabled = true;
+  modalSubmitBtn.textContent = "Guardando...";
+  setSyncStatus("syncing", "Actualizando...");
+
+  try {
+    if (type === "single" && movement) {
+      if (tab === "edit") {
+        const finalDesc =
+          editSign === 1 && modalEditViatico.checked
+            ? `${VIATICO_PREFIX}${stripViaticoPrefix(editDesc)}`
+            : stripViaticoPrefix(editDesc);
+
+        const { error } = await supabaseClient
+          .from("movements")
+          .update({
+            description: finalDesc,
+            amount: Number((editAmount * editSign).toFixed(2)),
+          })
+          .eq("id", movement.id);
+
+        if (error) throw error;
+      } else {
+        const isFullSettlement =
+          tab === "complete" || cleanZero(totalAmount - partialValue) === 0;
+        const settledAmount = isFullSettlement ? totalAmount : partialValue;
+        const cleanDesc = stripViaticoPrefix(movement.description);
+
+        if (isFullSettlement) {
+          const { error } = await supabaseClient
+            .from("movements")
+            .delete()
+            .eq("id", movement.id);
+          if (error) throw error;
+        } else {
+          const remainingAbs = Number((totalAmount - settledAmount).toFixed(2));
+          const remainingSigned = isPositive ? remainingAbs : -remainingAbs;
+          const { error } = await supabaseClient
+            .from("movements")
+            .update({ amount: remainingSigned })
+            .eq("id", movement.id);
+          if (error) throw error;
+        }
+
+        if (syncToSavings) {
+          const labelPrefix = isPositive
+            ? isViaticoMovement(movement)
+              ? "Reintegro viático"
+              : "Reintegro"
+            : "Pago deuda";
+
+          const { error } = await supabaseClient.from("movements").insert({
+            user_id: currentUser.id,
+            account: "ahorro",
+            description: `${labelPrefix}: ${cleanDesc}`,
+            amount: isPositive ? settledAmount : -settledAmount,
+          });
+          if (error) throw error;
+        }
+      }
+    } else if (type === "viaticos") {
+      // Ordenamos del más antiguo al más reciente para ir solventando en orden
+      const pending = [...getPendingViaticos()].sort(
+        (a, b) => new Date(a.createdAt) - new Date(b.createdAt)
+      );
+      const isFullSettlement =
+        tab === "complete" || cleanZero(totalAmount - partialValue) === 0;
+      const settledAmount = isFullSettlement ? totalAmount : partialValue;
+
+      if (isFullSettlement) {
+        const ids = pending.map((item) => item.id);
+        const { error } = await supabaseClient
+          .from("movements")
+          .delete()
+          .in("id", ids);
+        if (error) throw error;
+      } else {
+        let remainingToCover = settledAmount;
+        const idsToDelete = [];
+        let rowToUpdate = null;
+
+        for (const item of pending) {
+          if (remainingToCover <= 0.005) break;
+          if (item.amount <= remainingToCover + 0.005) {
+            idsToDelete.push(item.id);
+            remainingToCover = cleanZero(remainingToCover - item.amount);
+          } else {
+            rowToUpdate = {
+              id: item.id,
+              newAmount: Number((item.amount - remainingToCover).toFixed(2)),
+            };
+            remainingToCover = 0;
+          }
+        }
+
+        if (idsToDelete.length > 0) {
+          const { error } = await supabaseClient
+            .from("movements")
+            .delete()
+            .in("id", idsToDelete);
+          if (error) throw error;
+        }
+
+        if (rowToUpdate) {
+          const { error } = await supabaseClient
+            .from("movements")
+            .update({ amount: rowToUpdate.newAmount })
+            .eq("id", rowToUpdate.id);
+          if (error) throw error;
+        }
+      }
+
+      if (syncToSavings) {
+        const { error } = await supabaseClient.from("movements").insert({
+          user_id: currentUser.id,
+          account: "ahorro",
+          description: isFullSettlement
+            ? "Reintegro de viáticos"
+            : "Reintegro parcial de viáticos",
+          amount: settledAmount,
+        });
+        if (error) throw error;
+      }
+    }
+
+    closeDebtModal();
+    await fetchMovements();
+  } catch (err) {
+    console.error("Error actualizando deuda/viático:", err);
+    setSyncStatus("error", "Error al actualizar");
+    setModalError("No se pudo guardar en Supabase. Revisa tu conexión e intenta de nuevo.");
+  } finally {
+    modalSubmitBtn.disabled = false;
+    setModalTab(modalContext.tab);
+  }
 }
 
 // ============== CÁLCULOS Y RENDERIZADO ==============
@@ -366,6 +841,8 @@ function computeStats() {
     deudas: 0,
     meDeben: 0,
     yoDebo: 0,
+    viaticos: 0,
+    viaticosCount: 0,
   };
 
   state.movements.forEach((m) => {
@@ -375,19 +852,28 @@ function computeStats() {
     if (m.account === "deudas") {
       if (m.amount > 0) totals.meDeben += m.amount;
       if (m.amount < 0) totals.yoDebo += m.amount;
+      if (isViaticoMovement(m)) {
+        totals.viaticos += m.amount;
+        totals.viaticosCount += 1;
+      }
     }
   });
 
-  Object.keys(totals).forEach((k) => {
-    totals[k] = cleanZero(totals[k]);
-  });
+  ["ahorro", "agricola", "cuscatlan", "deudas", "meDeben", "yoDebo", "viaticos"].forEach(
+    (k) => {
+      totals[k] = cleanZero(totals[k]);
+    }
+  );
 
   return totals;
 }
 
-function getMovementTag(account, amount) {
+function getMovementTag(account, amount, description = "") {
   if (account === "ahorro") return amount >= 0 ? "Ingreso" : "Retiro";
-  if (account === "deudas") return amount >= 0 ? "Me deben" : "Yo debo";
+  if (account === "deudas") {
+    if (amount > 0 && description.startsWith(VIATICO_PREFIX)) return "Viático";
+    return amount >= 0 ? "Me deben" : "Yo debo";
+  }
   return amount >= 0 ? "Abono" : "Compra";
 }
 
@@ -448,6 +934,14 @@ function render() {
   );
   document.getElementById("total-yo-debo").textContent = formatCurrency(stats.yoDebo);
 
+  // Acumulado de viáticos
+  totalViaticosEl.textContent = formatCurrency(stats.viaticos);
+  countViaticosEl.textContent =
+    stats.viaticosCount === 1
+      ? "1 pendiente"
+      : `${stats.viaticosCount} pendientes`;
+  settleViaticosBtn.disabled = stats.viaticos <= 0;
+
   // 3. Listas de movimientos
   ACCOUNTS.forEach((account) => {
     const listEl = document.getElementById(`list-${account}`);
@@ -464,19 +958,33 @@ function render() {
     emptyEl.classList.add("hidden");
 
     items.forEach((item) => {
+      const isViatico = isViaticoMovement(item);
+
       const li = document.createElement("li");
-      li.className = "movement-item";
+      li.className = `movement-item${isViatico ? " is-viatico" : ""}`;
 
       const info = document.createElement("div");
       info.className = "movement-info";
 
       const desc = document.createElement("span");
       desc.className = "movement-desc";
-      desc.textContent = item.description;
+      desc.textContent = isViatico
+        ? stripViaticoPrefix(item.description)
+        : item.description;
 
       const meta = document.createElement("span");
       meta.className = "movement-meta";
-      meta.textContent = `${getMovementTag(account, item.amount)} · ${formatShortDate(item.createdAt)}`;
+
+      if (isViatico) {
+        const badge = document.createElement("span");
+        badge.className = "badge-viatico";
+        badge.textContent = "Viático";
+        const dateText = document.createElement("span");
+        dateText.textContent = `· ${formatShortDate(item.createdAt)}`;
+        meta.append(badge, dateText);
+      } else {
+        meta.textContent = `${getMovementTag(account, item.amount, item.description)} · ${formatShortDate(item.createdAt)}`;
+      }
 
       info.append(desc, meta);
 
@@ -487,6 +995,19 @@ function render() {
       amountSpan.className = `movement-amount ${item.amount >= 0 ? "pos" : "neg"}`;
       amountSpan.textContent = formatCurrency(item.amount, true);
 
+      right.append(amountSpan);
+
+      // Botón Editar / Solventar solo en Reintegros y Deudas
+      if (account === "deudas") {
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "btn-edit";
+        editBtn.title = "Editar o solventar";
+        editBtn.textContent = "✎";
+        editBtn.addEventListener("click", () => openSingleDebtModal(item));
+        right.append(editBtn);
+      }
+
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "btn-delete";
@@ -494,7 +1015,7 @@ function render() {
       delBtn.textContent = "✕";
       delBtn.addEventListener("click", () => deleteMovement(item.id));
 
-      right.append(amountSpan, delBtn);
+      right.append(delBtn);
       li.append(info, right);
       listEl.appendChild(li);
     });
@@ -502,6 +1023,7 @@ function render() {
 
   applyMobileFilter();
 }
+
 // Registrar Service Worker para habilitar instalación PWA
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
